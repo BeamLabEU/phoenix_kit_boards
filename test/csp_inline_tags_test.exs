@@ -36,7 +36,9 @@ defmodule PhoenixKitBoards.CSPInlineTagsTest do
           source = File.read!(path),
           {opening, number} <- tag_openings(path),
           not String.contains?(opening, "src="),
-          not (opening =~ "nonce={" and source =~ "CSP.script_nonce("),
+          # The resolution must be in real code, not only mentioned in a
+          # doc heredoc or a comment next to a nonceless tag.
+          not (opening =~ "nonce={" and markup_source(source) =~ "CSP.script_nonce("),
           do: "#{path}:#{number}"
 
     assert offenders == [],

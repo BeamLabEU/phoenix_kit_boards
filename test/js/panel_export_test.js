@@ -3,6 +3,11 @@
 // done — so the copy is taken down whatever happened.
 //
 //   node test/js/panel_export_test.js
+//
+// Readiness is a flag the test flips, never the wall clock: under
+// `node --test` the files run in parallel on a busy box, and a
+// `Date.now() >= readyAt` plus a fixed `tick(20)` loses that race (the hook's
+// onReady -> poll -> rAF -> rAF chain has four timer hops to make first).
 
 const fs = require("fs");
 const path = require("path");
@@ -24,8 +29,19 @@ global.setTimeout = (fn, ms, ...args) => {
 };
 const tick = (ms) => new Promise((r) => setTimeout(r, ms || 0));
 
-function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
-  let readyAt = Date.now() + layerReadyAfter;
+// Wait until `cond()` holds. Positive assertions go through here — a fixed
+// sleep says nothing under load; a deadline says "it did not happen" only
+// when it truly did not.
+async function until(cond, label, ms = 10000) {
+  const deadline = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > deadline) assert.fail("not within " + ms + "ms: " + label);
+    await tick(10);
+  }
+}
+
+function world({ exportPdf, ready = false, noFresco = false } = {}) {
+  const state = { ready };
   const calls = [];
   const impl = exportPdf || (() => Promise.resolve({}));
   const handle = {
@@ -36,7 +52,7 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
   };
   global.window = noFresco ? {} : {
     Fresco: { onReady: (id, cb) => { assert.strictEqual(id, "panel-export-1"); setTimeout(() => cb(handle), 0); } },
-    Etcher: { layerFor: () => ({ isReady: () => Date.now() >= readyAt }) }
+    Etcher: { layerFor: () => ({ isReady: () => state.ready }) }
   };
   const downloads = [];
   global.URL = { createObjectURL: () => "blob:pdf", revokeObjectURL: () => {} };
@@ -52,17 +68,18 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
   const hook = Object.create(hookDef);
   hook.el = { dataset: { frescoId: "panel-export-1", filename: "Q3 plan", seq: "1" } };
   hook.pushEventTo = (_t, name, payload) => sent.push({ name, payload });
-  return { hook, sent, calls, downloads };
+  return { hook, sent, calls, downloads, state };
 }
 
 (async function () {
   // Exported once the layer has drawn, under the board's name.
   {
-    const w = world({ layerReadyAfter: 250 });
+    const w = world();
     w.hook.mounted();
-    await tick(100);
+    await tick(250); // several 100ms polls pass with the layer not ready
     assert.deepStrictEqual(w.calls, [], "not before the shapes are drawn");
-    await tick(400);
+    w.state.ready = true;
+    await until(() => w.sent.length === 2, "export started and done");
     assert.deepStrictEqual(w.calls, [{ filename: "Q3 plan.pdf", download: false }]);
     assert.deepStrictEqual(w.sent, [
       { name: "export_started", payload: { seq: "1" } },
@@ -77,12 +94,12 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
   {
     let resolve;
     const w = world({ exportPdf: () => new Promise((r) => { resolve = r; }) });
+    w.state.ready = true;
     w.hook.mounted();
-    await tick(50);
-    assert.deepStrictEqual(w.calls, [{ filename: "Q3 plan.pdf", download: false }]);
+    await until(() => w.calls.length === 1, "export started");
     w.hook.destroyed();
     resolve({});
-    await tick();
+    await tick(50);
     assert.deepStrictEqual(w.downloads, [], "no download after the export was taken down");
     assert.deepStrictEqual(w.sent.map((s) => s.name), ["export_started"]);
   }
@@ -90,8 +107,9 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
   // A failed export is reported, once.
   {
     const w = world({ exportPdf: () => Promise.reject(new Error("tainted")) });
+    w.state.ready = true;
     w.hook.mounted();
-    await tick(200);
+    await until(() => w.sent.length === 2, "failure reported");
     assert.deepStrictEqual(w.sent, [
       { name: "export_started", payload: { seq: "1" } },
       { name: "export_done", payload: { ok: false, seq: "1", reason: "tainted" } }
@@ -112,7 +130,7 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
     const w = world();
     global.window.Fresco.onReady = (_id, cb) => cb({});
     w.hook.mounted();
-    await tick(50);
+    await until(() => w.sent.length === 1, "old viewer reported");
     assert.deepStrictEqual(w.sent, [{ name: "export_done", payload: { ok: false, seq: "1", reason: "this viewer cannot export" } }]);
     w.hook.destroyed();
   }
@@ -120,11 +138,12 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
   // Taken down before the layer was ready: it stops waiting and never
   // reports, so a late answer cannot land on the export after it.
   {
-    const w = world({ layerReadyAfter: 300 });
+    const w = world();
     w.hook.mounted();
-    await tick(100);
+    await tick(250); // the poll runs, the layer is not ready
     w.hook.destroyed();
-    await tick(400);
+    w.state.ready = true; // too late
+    await tick(250);
     assert.deepStrictEqual(w.calls, [], "no export after it was taken down");
     assert.deepStrictEqual(w.sent, [], "no report after it was taken down");
   }
@@ -135,10 +154,9 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
     const realFrame = global.requestAnimationFrame;
     global.requestAnimationFrame = (f) => { frames.push(f); return frames.length; };
     try {
-      const w = world({ layerReadyAfter: 0 });
+      const w = world({ ready: true });
       w.hook.mounted();
-      await tick(0);
-      assert.strictEqual(frames.length, 1, "the first frame is queued once the layer is ready");
+      await until(() => frames.length === 1, "the first frame is queued once the layer is ready");
       w.hook.destroyed();
       frames[0]();
       assert.strictEqual(frames.length, 1, "a destroyed export does not queue the next frame");
@@ -155,11 +173,11 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
     const realFrame = global.requestAnimationFrame;
     global.requestAnimationFrame = (f) => { frames.push(f); return frames.length; };
     try {
-      const w = world({ layerReadyAfter: 0 });
+      const w = world({ ready: true });
       w.hook.mounted();
-      await tick(0);
+      await until(() => frames.length === 1, "first frame queued");
       frames[0]();
-      assert.strictEqual(frames.length, 2);
+      await until(() => frames.length === 2, "second frame queued");
       w.hook.destroyed();
       frames[1]();
       assert.deepStrictEqual(w.calls, []);
@@ -186,10 +204,9 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
       return realClear(id);
     };
     try {
-      const w = world({ exportPdf: () => new Promise(() => {}) });
+      const w = world({ ready: true, exportPdf: () => new Promise(() => {}) });
       w.hook.mounted();
-      await tick(50);
-      assert.strictEqual(long.length, 1);
+      await until(() => long.length === 1 && w.calls.length === 1, "give-up armed then export started");
       assert.ok(cleared.includes(long[0]), "the 30s give-up is cleared once export starts");
       assert.deepStrictEqual(w.sent.map((s) => s.name), ["export_started"]);
       assert.deepStrictEqual(w.calls, [{ filename: "Q3 plan.pdf", download: false }]);
@@ -202,9 +219,9 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
 
   // exportPdf throwing still reports, once, after the start.
   {
-    const w = world({ exportPdf: () => { throw new Error("boom"); } });
+    const w = world({ ready: true, exportPdf: () => { throw new Error("boom"); } });
     w.hook.mounted();
-    await tick(50);
+    await until(() => w.sent.length === 2, "throw reported");
     assert.deepStrictEqual(w.sent, [
       { name: "export_started", payload: { seq: "1" } },
       { name: "export_done", payload: { ok: false, seq: "1", reason: "boom" } }
@@ -227,10 +244,10 @@ function world({ exportPdf, layerReadyAfter = 0, noFresco = false } = {}) {
       ".pdf": "board.pdf"
     };
     for (const [raw, expected] of Object.entries(names)) {
-      const w = world({ layerReadyAfter: 0 });
+      const w = world({ ready: true });
       w.hook.el.dataset.filename = raw;
       w.hook.mounted();
-      await tick(20);
+      await until(() => w.calls.length === 1, "export for " + JSON.stringify(raw));
       assert.deepStrictEqual(w.calls, [{ filename: expected, download: false }], raw);
       w.hook.destroyed();
     }
