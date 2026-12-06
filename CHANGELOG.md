@@ -4,7 +4,15 @@ All notable changes to **PhoenixKitBoards** are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.10.0 - 2026-12-06
+
+Needs **phoenix_kit 3.11.0** or later.
+
+### Changed (breaking)
+
+- **The `phoenix_kit` floor is now 3.11.0.** The inline scripts take the page's
+  nonce from core's `PhoenixKitWeb.CSP` (first in 3.10.0), now called
+  directly. Hosts on core 3.7–3.10 stay on 0.9.0.
 
 ### Changed
 
@@ -14,12 +22,18 @@ project adheres to [Semantic Versioning](https://semver.org/).
   `nonce` attribute, but only with a value the host handed in (`script_nonce`,
   `:script_csp_nonce`), so a host with `script-src 'self' 'nonce-…'` that
   rendered the panel without it got the scripts blocked. They now fall back to
-  the nonce core knows (`PhoenixKitBoards.Web.CSP`, feature-detected: a core
-  with `PhoenixKitWeb.CSP` and the host's `csp_nonce_assign_key`); a value the
-  host passes still wins, and on an older core nothing changes. The module
+  the nonce core knows (`PhoenixKitBoards.Web.CSP`, when the host sets core's
+  `csp_nonce_assign_key`); a value the host passes still wins, and with no
+  nonce configured no attribute is rendered. The module
   renders no inline event handlers and no inline `<style>`;
   `test/csp_inline_tags_test.exs` fails on a new one or on an inline tag
   without the nonce. Inline `style="…"` attributes are not covered. (#17)
+
+### Security
+
+- **db_connection 2.10.3 and mdex 0.15.1 in the lock**, past their security
+  advisories (EEF-CVE-2026-133555 for db_connection). Both come in through core
+  (this module pins neither), so a host gets the fix by updating its own lock. (#18)
 
 ## 0.9.0 - 2026-11-23
 
