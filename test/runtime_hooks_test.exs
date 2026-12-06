@@ -10,9 +10,6 @@ defmodule PhoenixKitBoards.RuntimeHooksTest do
   """
   use ExUnit.Case, async: true
 
-  # Absent from the cores below the first release with CSP nonces.
-  @compile {:no_warn_undefined, PhoenixKitWeb.CSP}
-
   alias PhoenixKitBoards.Web.AssetController
   alias PhoenixKitBoards.Web.RuntimeHooks
 
@@ -135,29 +132,38 @@ defmodule PhoenixKitBoards.RuntimeHooksTest do
     end
 
     # A host that tells core its nonce (`csp_nonce_assign_key`) passes nothing
-    # here: the scripts take the page's nonce from core. Only a core with
-    # `PhoenixKitWeb.CSP` can tell; on an older one there is still no attribute.
+    # here: the scripts take the page's nonce from core.
     test "falls back to the nonce core knows for the page" do
-      if Code.ensure_loaded?(PhoenixKitWeb.CSP) do
-        with_core_nonce("c0re", fn ->
-          html = render(%{nonce: nil})
+      with_core_nonce("c0re", fn ->
+        html = render(%{nonce: nil})
 
-          for tag <- Regex.scan(~r/<script[^>]*>/, html), do: assert(hd(tag) =~ ~s(nonce="c0re"))
-          # The bundle the shim loads inherits it too.
-          assert html =~ ~s(var NONCE = "c0re";)
+        for tag <- Regex.scan(~r/<script[^>]*>/, html), do: assert(hd(tag) =~ ~s(nonce="c0re"))
+        # The bundle the shim loads inherits it too.
+        assert html =~ ~s(var NONCE = "c0re";)
 
-          # What the host passes still wins.
-          assert render(%{nonce: "h0st"}) =~ ~s(nonce="h0st")
-          refute render(%{nonce: "h0st"}) =~ "c0re"
-        end)
-      else
-        assert PhoenixKitBoards.Web.CSP.nonce(:script) == nil
-      end
+        # What the host passes still wins.
+        assert render(%{nonce: "h0st"}) =~ ~s(nonce="h0st")
+        refute render(%{nonce: "h0st"}) =~ "c0re"
+      end)
+    end
+
+    test "without a nonce from the host or core there is no attribute" do
+      html = render(%{nonce: nil})
+
+      for tag <- Regex.scan(~r/<script[^>]*>/, html), do: refute(hd(tag) =~ "nonce")
+      assert html =~ "var NONCE = null;"
+      assert PhoenixKitBoards.Web.CSP.nonce(:script) == nil
     end
 
     test "an empty nonce from the host counts as none" do
-      assert PhoenixKitBoards.Web.CSP.script_nonce("") == PhoenixKitBoards.Web.CSP.nonce(:script)
+      assert PhoenixKitBoards.Web.CSP.script_nonce("") == nil
       assert PhoenixKitBoards.Web.CSP.script_nonce("abc") == "abc"
+
+      with_core_nonce("c0re", fn ->
+        assert PhoenixKitBoards.Web.CSP.script_nonce("") == "c0re"
+        assert PhoenixKitBoards.Web.CSP.script_nonce(nil) == "c0re"
+        refute render(%{nonce: ""}) =~ ~s(nonce="")
+      end)
     end
   end
 end

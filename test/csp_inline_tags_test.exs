@@ -29,7 +29,7 @@ defmodule PhoenixKitBoards.CSPInlineTagsTest do
 
   # Every inline tag takes a nonce, and the value goes through
   # `PhoenixKitBoards.Web.CSP.script_nonce/1`: what the host passed, else the
-  # nonce core knows for the page (nil on a core without `PhoenixKitWeb.CSP`).
+  # nonce core knows for the page (nil when the host configured none).
   test "no inline <script> or <style> in lib/ is written without a nonce" do
     offenders =
       for path <- Path.wildcard("lib/**/*.{ex,heex}"),

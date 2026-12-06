@@ -41,7 +41,7 @@ mix quality.ci              # format --check-formatted + credo --strict + dialyz
 This is a **library** (not a standalone Phoenix app) — no `config/`, endpoint,
 or router of its own.
 
-- `phoenix_kit` (`>= 3.7.0 and < 4.0.0`) — Module behaviour, Settings, RepoHelper, Dashboard tabs, `Utils.Routes`, `SchemaPrefix`, `Modules.Storage` for image uploads, and `PhoenixKit.Offline` (the offline switch and service worker boards wire in, called unguarded)
+- `phoenix_kit` (`>= 3.11.0 and < 4.0.0`) — Module behaviour, Settings, RepoHelper, Dashboard tabs, `Utils.Routes`, `SchemaPrefix`, `Modules.Storage` for image uploads, `PhoenixKit.Offline` (the offline switch and service worker boards wire in) and `PhoenixKitWeb.CSP` (the page's nonce for the inline scripts), both called unguarded
 - `phoenix_live_view` (`~> 1.1`) — the two admin LiveViews
 - `gettext` (`~> 1.0`) — `PhoenixKitBoards.Gettext`, the backend that translates the
   permission labels in the admin matrix
@@ -397,9 +397,10 @@ The module works under a host policy like `script-src 'self' 'nonce-…'`
   `PhoenixKitBoards.Web.CSP.script_nonce/1`**: the value the host passed
   (`script_nonce` of `boards_panel`, `:script_csp_nonce` on the board page,
   `nonce` of `RuntimeHooks.scripts/1`), else the nonce core knows for the page.
-  The helper feature-detects core's `PhoenixKitWeb.CSP` (absent from the older
-  cores the pin still allows) and answers `nil` there, which renders no
-  attribute. Never render `nonce=""`: it matches nothing.
+  Core's `PhoenixKitWeb.CSP` is called unguarded (the core floor has it); with
+  no `csp_nonce_assign_key` configured it knows no nonce, the helper answers
+  `nil`, and no attribute is rendered. Never render `nonce=""`: it matches
+  nothing.
 - **No inline event handlers** (`onclick=`, `onerror=` …), in markup or in HTML
   the JS builds: no nonce covers an attribute. Use a `phx-` binding,
   `Phoenix.LiveView.JS` or a hook. A `<style>` / `<script>` created from JS
