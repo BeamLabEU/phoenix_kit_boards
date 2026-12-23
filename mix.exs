@@ -61,17 +61,17 @@ defmodule PhoenixKitBoards.MixProject do
 
   defp deps do
     [
-      # Floor 3.11.0. Below 3.7.0 the cores pin at most `fresco ~> 0.16.0`,
+      # Floor 3.13.0. Below 3.7.0 the cores pin at most `fresco ~> 0.16.0`,
       # which cannot sit next to the fresco 0.17 / etcher 0.28 this module
       # needs below, and have no `PhoenixKit.Offline`, whose switch and
       # worker the offline board wiring calls unguarded. Below 3.10.0 they
       # have no `PhoenixKitWeb.CSP`, whose page nonce the inline scripts take
-      # (`PhoenixKitBoards.Web.CSP`, also unguarded). 3.11.0 is the release
+      # (`PhoenixKitBoards.Web.CSP`, also unguarded). 3.13.0 is the release
       # this one is built and tested against. The ceiling is open through
       # core 3.x. The core APIs this module calls (`SchemaPrefix`,
       # `Storage.ResourceFolders`, `Scope.can?/2`, ...) are unguarded, so a
       # core without one is a compile or runtime error in the host.
-      pk_dep(:phoenix_kit, ">= 3.11.0 and < 4.0.0"),
+      pk_dep(:phoenix_kit, ">= 3.13.0 and < 4.0.0"),
       {:phoenix_live_view, "~> 1.1"},
       # The label and description of `boards.manage` in the admin permissions
       # matrix are translated through this module's own backend.

@@ -41,7 +41,7 @@ mix quality.ci              # format --check-formatted + credo --strict + dialyz
 This is a **library** (not a standalone Phoenix app) — no `config/`, endpoint,
 or router of its own.
 
-- `phoenix_kit` (`>= 3.11.0 and < 4.0.0`) — Module behaviour, Settings, RepoHelper, Dashboard tabs, `Utils.Routes`, `SchemaPrefix`, `Modules.Storage` for image uploads, `PhoenixKit.Offline` (the offline switch and service worker boards wire in) and `PhoenixKitWeb.CSP` (the page's nonce for the inline scripts), both called unguarded
+- `phoenix_kit` (`>= 3.13.0 and < 4.0.0`) — Module behaviour, Settings, RepoHelper, Dashboard tabs, `Utils.Routes`, `SchemaPrefix`, `Modules.Storage` for image uploads, `PhoenixKit.Offline` (the offline switch and service worker boards wire in) and `PhoenixKitWeb.CSP` (the page's nonce for the inline scripts), both called unguarded
 - `phoenix_live_view` (`~> 1.1`) — the two admin LiveViews
 - `gettext` (`~> 1.0`) — `PhoenixKitBoards.Gettext`, the backend that translates the
   permission labels in the admin matrix
