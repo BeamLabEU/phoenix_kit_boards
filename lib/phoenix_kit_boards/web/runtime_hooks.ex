@@ -76,10 +76,10 @@ defmodule PhoenixKitBoards.Web.RuntimeHooks do
   # what may appear inside a `<script>`.
   defp body(hook, src, nonce) do
     """
-    window[#{Jason.encode!("phx_hook_" <> hook)}] = (function () {
-      var NAME = #{Jason.encode!(hook)};
-      var SRC = #{Jason.encode!(src)};
-      var NONCE = #{Jason.encode!(nonce)};
+    window[#{JSON.encode!("phx_hook_" <> hook)}] = (function () {
+      var NAME = #{JSON.encode!(hook)};
+      var SRC = #{JSON.encode!(src)};
+      var NONCE = #{JSON.encode!(nonce)};
 
       // One request per page, shared by both hooks and by every element using
       // them, and reused across re-mounts.

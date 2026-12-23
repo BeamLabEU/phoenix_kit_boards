@@ -1409,10 +1409,9 @@ defmodule PhoenixKitBoards.Web.BoardLive do
   end
 
   defp prefs_small_enough?(prefs) do
-    case Jason.encode(prefs) do
-      {:ok, json} -> byte_size(json) <= @prefs_max_bytes
-      _ -> false
-    end
+    byte_size(JSON.encode!(prefs)) <= @prefs_max_bytes
+  rescue
+    _error in [ErlangError, Protocol.UndefinedError] -> false
   end
 
   defp store_prefs(socket, user, prefs) do

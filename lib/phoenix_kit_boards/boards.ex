@@ -408,7 +408,7 @@ defmodule PhoenixKitBoards.Boards do
 
   @doc "Load a board's `Fresco.Canvas` from its `data` column."
   def load_canvas(%Board{data: data}) when is_map(data) and map_size(data) > 0 do
-    Fresco.Canvas.from_json!(Jason.encode!(data))
+    Fresco.Canvas.from_json!(JSON.encode!(data))
   rescue
     _ -> blank_canvas()
   end
@@ -720,7 +720,7 @@ defmodule PhoenixKitBoards.Boards do
 
   # ── internals ─────────────────────────────────────────────────────────────
 
-  defp canvas_to_map(%Fresco.Canvas{} = canvas), do: Jason.decode!(Fresco.Canvas.to_json!(canvas))
+  defp canvas_to_map(%Fresco.Canvas{} = canvas), do: JSON.decode!(Fresco.Canvas.to_json!(canvas))
 
   defp normalize(attrs) when is_map(attrs) do
     Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
